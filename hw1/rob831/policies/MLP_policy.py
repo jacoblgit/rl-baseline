@@ -55,7 +55,8 @@ class MLPPolicy(BasePolicy, nn.Module, metaclass=abc.ABCMeta):
             self.mean_net = ptu.build_mlp(
                 input_size=self.ob_dim,
                 output_size=self.ac_dim,
-                n_layers=self.n_layers, size=self.size,
+                n_layers=self.n_layers, 
+                size=self.size,
             )
             self.mean_net.to(ptu.device)
             self.logstd = nn.Parameter(
@@ -74,27 +75,56 @@ class MLPPolicy(BasePolicy, nn.Module, metaclass=abc.ABCMeta):
 
     ##################################
 
+    # used to query student policy for data collection
     def get_action(self, obs: np.ndarray) -> np.ndarray:
         if len(obs.shape) > 1:
             observation = obs
         else:
             observation = obs[None]
+        observation = torch.from_numpy(observation).float().to(ptu.device)
 
-        # TODO return the action that the policy prescribes
-        raise NotImplementedError
+        # stochastically sample action (we want policy to explore a bit)
+        if self.discrete:
+            logits = self.forward(observation)
+            actions = distributions.Categorical(logits=logits).sample()
+        else:
+            means, stds = self.forward(observation)
+            actions = means # + stds * torch.randn_like(means) 
 
-    # update/train this policy
-    def update(self, observations, actions, **kwargs):
-        raise NotImplementedError
+        actions = actions.detach().cpu().numpy()
+        return actions
+
+    # update/train the student policy
+    def update(self, observations: torch.FloatTensor, actions, **kwargs):
+        observations = torch.as_tensor(observations, dtype=torch.float32)
+        expert_actions = torch.as_tensor(actions, dtype=torch.float32)
+
+        if self.discrete:
+            loss_function = nn.CrossEntropyLoss()
+            logits = self.forward(observations)
+            loss = loss_function(logits, expert_actions)
+        else:
+            loss_function = nn.MSELoss()
+            means, stds = self.forward(observations)
+            actions = means # + stds * torch.randn_like(means) 
+            loss = loss_function(actions, expert_actions)
+
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+
+        return loss
+
 
     # This function defines the forward pass of the network.
-    # You can return anything you want, but you should be able to differentiate
-    # through it. For example, you can return a torch.FloatTensor. You can also
-    # return more flexible objects, such as a
-    # `torch.distributions.Distribution` object. It's up to you!
-    def forward(self, observation: torch.FloatTensor) -> Any:
-        raise NotImplementedError
-
+    def forward(self, observation: torch.FloatTensor):
+        if self.discrete:
+            logits = self.logits_na(observation)
+            return logits
+        else:
+            means = self.mean_net(observation)
+            stds = torch.exp(self.logstd)
+            return means, stds
 
 #####################################################
 #####################################################
@@ -108,8 +138,8 @@ class MLPPolicySL(MLPPolicy):
             self, observations, actions,
             adv_n=None, acs_labels_na=None, qvals=None
     ):
-        # TODO: update the policy and return the loss
-        loss = TODO
+        # update the policy and return the loss
+        loss = super().update(observations, actions)
 
         return {
             # You can add extra logging information here, but keep this line

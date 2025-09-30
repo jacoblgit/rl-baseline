@@ -1,0 +1,20 @@
+--- Results for learning_rate: 0.01 ---
+Eval_AverageReturn : 1525.2567138671875
+Eval_StdReturn : 1431.3609619140625
+
+--- Results for learning_rate: 0.005 ---
+Eval_AverageReturn : 2377.534912109375
+Eval_StdReturn : 1861.216796875
+
+--- Results for learning_rate: 0.001 ---
+Eval_AverageReturn : 4708.6044921875
+Eval_StdReturn : 110.09083557128906
+
+--- Results for learning_rate: 0.0005 ---
+Eval_AverageReturn : 858.1640625
+Eval_StdReturn : 36.682552337646484
+
+--- Results for learning_rate: 0.0001 ---
+Eval_AverageReturn : 778.6712646484375
+Eval_StdReturn : 20.751792907714844
+
