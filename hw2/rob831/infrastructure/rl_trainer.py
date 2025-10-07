@@ -15,7 +15,7 @@ from rob831.infrastructure.logger import Logger
 from rob831.infrastructure.action_noise_wrapper import ActionNoiseWrapper
 
 # how many rollouts to save as videos to tensorboard
-MAX_NVIDEO = 2
+MAX_NVIDEO = 1
 MAX_VIDEO_LEN = 40 # we overwrite this in the code below
 
 
@@ -153,13 +153,42 @@ class RL_Trainer(object):
     ####################################
     ####################################
 
-    def collect_training_trajectories(self, itr, load_initial_expertdata, collect_policy, batch_size):
-        # TODO: get this from hw1
-        raise NotImplementedError
+    def collect_training_trajectories(
+            self,
+            itr,
+            load_initial_expertdata,
+            collect_policy,
+            batch_size,
+    ):
+        if itr == 0:
+            if load_initial_expertdata:
+                paths = pickle.load(open(self.params['expert_data'], 'rb'))
+                return paths, 0, None
+            else:
+                num_transitions_to_sample = self.params['batch_size_initial']
+        else:
+            num_transitions_to_sample = self.params['batch_size']
+
+        print("\nCollecting data to be used for training...")
+        paths, envsteps_this_batch = utils.sample_trajectories(
+            self.env, collect_policy, num_transitions_to_sample, self.params['ep_len'])
+
+        train_video_paths = None
+        if self.log_video:
+            print('\nCollecting train rollouts to be used for saving videos...')
+            video_env = gym.make(self.params['env_name'])
+            train_video_paths = utils.sample_n_trajectories(video_env, collect_policy, MAX_NVIDEO, MAX_VIDEO_LEN, True)
+            video_env.close()        
+        return paths, envsteps_this_batch, train_video_paths
+
 
     def train_agent(self):
-        # TODO: get this from hw1
-        raise NotImplementedError
+        all_logs = []
+        for train_step in range(self.params['num_agent_train_steps_per_iter']):
+            ob_batch, ac_batch, re_batch, next_ob_batch, terminal_batch = self.agent.sample(self.params['train_batch_size'])
+            train_log = self.agent.train(ob_batch, ac_batch, re_batch, next_ob_batch, terminal_batch)
+            all_logs.append(train_log)
+        return all_logs
 
     ####################################
     ####################################
@@ -177,7 +206,10 @@ class RL_Trainer(object):
         # save eval rollouts as videos in tensorboard event file
         if self.log_video and train_video_paths != None:
             print('\nCollecting video rollouts eval')
-            eval_video_paths = utils.sample_n_trajectories(self.env, eval_policy, MAX_NVIDEO, MAX_VIDEO_LEN, True)
+
+            video_env = gym.make(self.params['env_name'])
+            eval_video_paths = utils.sample_n_trajectories(video_env, eval_policy, MAX_NVIDEO, MAX_VIDEO_LEN, True)
+            video_env.close()        
 
             #save train/eval videos
             print('\nSaving train rollouts as videos...')
